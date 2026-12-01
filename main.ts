@@ -27,9 +27,9 @@ const EMA_SLOW_LEN = 21; // trend filter, slow leg
 const DONCHIAN_LEN = 40; // breakout channel, bars before the current one
 const DIP_Z = -1.0; // dip entry: z-score of close vs SMA_LONG_LEN must be <= this
 const DIP_MIN_BPS = 25; // ...and close must sit >= this many bps below SMA_FAST_LEN
-const TP_BPS = 60; // take profit, bps above the fill price
-const SL_BPS = 80; // stop loss, bps below the fill price
-const HOLD_MAX_BARS = 45; // time stop: exit at the latest after this many bars held
+const TP_BPS = 150; // take profit, bps above the fill price
+const SL_BPS = 120; // stop loss, bps below the fill price
+const HOLD_MAX_BARS = 150; // time stop: exit at the latest after this many bars held
 const COOLDOWN_BARS = 3; // bars to wait after an exit before the next entry
 const SIZE_PCT = 99; // % of cash committed per entry (leaves room for the fee)
 const ENTRY_SLIPPAGE_BPS = 120; // entries: refuse a fill >120 bps above the latest close
@@ -135,14 +135,12 @@ await runBars({
       const pnlBps = ((close - entryPrice) / entryPrice) * 10000;
       const smaFast = closes.length >= SMA_FAST_LEN ? mean(closes.slice(-SMA_FAST_LEN)) : 0;
       const heldBars = batch.seq - entrySeq;
-      const trendDown = emaFast < emaSlow;
 
       let exit = false;
       if (pnlBps >= TP_BPS) exit = true; // take profit
       else if (pnlBps <= -SL_BPS) exit = true; // stop loss
       else if (entryLeg === 'dip' && smaFast > 0 && close >= smaFast && pnlBps > 0) exit = true; // reverted to the mean (dip leg only)
       else if (heldBars >= HOLD_MAX_BARS) exit = true; // time stop
-      else if (trendDown && pnlBps < 0) exit = true; // trend flipped against a loser
 
       if (exit) {
         return [{ side: 'sell', symbol: SYMBOL, qty: heldQty, max_slippage_bps: EXIT_SLIPPAGE_BPS }];

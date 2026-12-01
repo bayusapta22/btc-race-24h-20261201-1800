@@ -11,7 +11,7 @@ short moving average. A buy fires when the close is both statistically stretched
 below its 60-bar mean (z-score ≤ −1.0) and at least 25 bps under its 20-bar mean,
 while the trend filter (EMA-8 ≥ EMA-21) says the dip is a pullback, not the start
 of a slide. The exit is the reversion itself: sell when the close recovers to the
-20-bar mean with a profit, or at +60 bps above the fill price, whichever comes
+20-bar mean with a profit, or at +150 bps above the fill price, whichever comes
 first.
 
 **Breakout leg.** When the close prints above the trailing 40-bar Donchian high
@@ -34,14 +34,22 @@ a batch seq, so `heldBars = batch.seq - entrySeq` was hugely negative
 latched on the fill; hold duration counts decision seqs, and the time stop fires
 after 45 bars as intended. No parameter changed.
 
-**Risk exits (apply to both legs).** Stop loss −80 bps from the fill price; time
-stop after 45 bars held; trend-flip exit (EMA-8 < EMA-21) while underwater. After
-any filled exit, a 3-bar cooldown blocks immediate re-entry into the same dip.
+**Trend-ride (v4).** The trend-flip exit is removed: on the dev window it fired on
+12 of 17 trades, selling into pullbacks at −$2.40 to −$6.20 each while the window
+trended up +287 bp. All entries are breakout entries, so the exits now let them
+ride the trend — TP 150 bps, SL 120 bps, time stop 150 bars. The exit sweep's
+winner (TP 150 / SL 120 / HOLD 150 / FLIP off / SIZE 99) is +$17.00 on the dev
+window (7 trades, 3 wins), and the whole plateau TP 100–200 × HOLD 120–240 with
+the flip exit off is positive (+$1 to +$17).
+
+**Risk exits (apply to both legs).** Stop loss −120 bps from the fill price; time
+stop after 150 bars held. After any filled exit, a 3-bar cooldown blocks
+immediate re-entry into the same dip.
 
 **Costs.** A full-size round trip pays ~26 bps (4 bps fee + 2 bps modelled
 slippage + ~7 bps constant-product impact each way at the frozen pool depth), so
 every trade must catch a move larger than that. Entries target dips of ≥25 bps
-below the mean with a 60 bps take-profit; the mean-reversion exit banks whatever
+below the mean with a 150 bps take-profit; the mean-reversion exit banks whatever
 the dip was worth. Sizing is 99% of cash per entry (the 1% buffer keeps the fee
 from tripping `insufficient_cash`); `max_slippage_bps` is 120 on entries (a gap-up
 past the dip is refused rather than chased) and 250 on exits (a stop must get out).
@@ -60,9 +68,9 @@ minutes (no CBBTC bar in the batch) and warm-up batches produce no orders.
 | DONCHIAN_LEN | 40 | breakout channel (bars before current) |
 | DIP_Z | −1.0 | dip entry z-score |
 | DIP_MIN_BPS | 25 | dip entry, bps below SMA-20 |
-| TP_BPS | 60 | take profit above fill |
-| SL_BPS | 80 | stop loss below fill |
-| HOLD_MAX_BARS | 45 | time stop |
+| TP_BPS | 150 | take profit above fill |
+| SL_BPS | 120 | stop loss below fill |
+| HOLD_MAX_BARS | 150 | time stop |
 | COOLDOWN_BARS | 3 | re-entry pause after an exit |
 | SIZE_PCT | 99 | % of cash per entry |
 | ENTRY / EXIT_SLIPPAGE_BPS | 120 / 250 | max slippage vs latest close |
