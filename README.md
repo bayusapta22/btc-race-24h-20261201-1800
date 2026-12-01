@@ -18,6 +18,15 @@ first.
 with EMA-8 above EMA-21, the dip is not faded — it is bought as momentum. This
 catches trending stretches where fading every dip would bleed.
 
+**Leg-aware exit (v2 fix).** The mean-reversion exit applies to dip entries only:
+a breakout buy is already above its 20-bar mean at a new high, so selling on the
+first touch of the mean banked only +12 to +40 bps gross against ~33 bps of
+round-trip cost and bled the breakout leg. Breakout entries now ride until
+take-profit (+60 bps), stop-loss (−80 bps), the 45-bar time stop, or a trend-flip
+exit; dip entries keep the reversion exit. The leg is recorded when the buy is
+emitted and latched when its fill arrives, and cleared when a sell fill empties
+the position.
+
 **Risk exits (apply to both legs).** Stop loss −80 bps from the fill price; time
 stop after 45 bars held; trend-flip exit (EMA-8 < EMA-21) while underwater. After
 any filled exit, a 3-bar cooldown blocks immediate re-entry into the same dip.

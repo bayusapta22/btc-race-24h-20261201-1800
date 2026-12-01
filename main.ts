@@ -47,6 +47,11 @@ let emaReady = false;
 // Entry tracking, filled in from the batch's fills one bar after the buy is decided.
 let entryPrice = 0; // USDC per unit, the fill price of the buy that opened the position
 let entrySeq = -1; // seq of the batch on which the buy was decided
+// Leg tracking: which entry leg opened the position, so the mean-reversion exit
+// only applies to dip entries. Set when a buy is emitted, latched on its fill,
+// cleared when a sell fill empties the position.
+let pendingLeg: 'dip' | 'breakout' | '' = ''; // leg of the buy order awaiting fill
+let entryLeg: 'dip' | 'breakout' | '' = ''; // leg that opened the current position
 let cooldownUntil = -1; // first seq on which a new entry is allowed again
 
 function mean(xs: number[]): number {
@@ -105,11 +110,13 @@ await runBars({
       if (f.side === 'buy') {
         entryPrice = toUsd(f.price);
         entrySeq = f.decided_bar;
+        entryLeg = pendingLeg;
       } else if (f.side === 'sell') {
         const stillHeld = state.positions.get(SYMBOL)?.qty ?? 0n;
         if (stillHeld === 0n) {
           entryPrice = 0;
           entrySeq = -1;
+          entryLeg = '';
           cooldownUntil = batch.seq + COOLDOWN_BARS;
         }
       }
@@ -128,7 +135,7 @@ await runBars({
       let exit = false;
       if (pnlBps >= TP_BPS) exit = true; // take profit
       else if (pnlBps <= -SL_BPS) exit = true; // stop loss
-      else if (smaFast > 0 && close >= smaFast && pnlBps > 0) exit = true; // reverted to the mean
+      else if (entryLeg === 'dip' && smaFast > 0 && close >= smaFast && pnlBps > 0) exit = true; // reverted to the mean (dip leg only)
       else if (heldBars >= HOLD_MAX_BARS) exit = true; // time stop
       else if (trendDown && pnlBps < 0) exit = true; // trend flipped against a loser
 
@@ -158,6 +165,11 @@ await runBars({
     const breakoutEntry = trendUp && donchianHigh > 0 && close > donchianHigh;
 
     if (!dipEntry && !breakoutEntry) return [];
+
+    // Record which leg opened this trade: a dip buy reverts to the mean, a
+    // breakout buy rides the trend and must not be cut by the reversion exit.
+    // (Both legs firing at once is a dip buy: it was bought >=25 bps below SMA-20.)
+    pendingLeg = dipEntry ? 'dip' : 'breakout';
 
     const notional = (state.cash * BigInt(SIZE_PCT)) / 100n;
     if (notional < MIN_NOTIONAL) return [];
