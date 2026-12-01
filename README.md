@@ -27,6 +27,13 @@ exit; dip entries keep the reversion exit. The leg is recorded when the buy is
 emitted and latched when its fill arrives, and cleared when a sell fill empties
 the position.
 
+**Time-stop fix (v3).** The 45-bar time stop never fired: the entry seq was taken
+from `f.decided_bar`, which is the decision bar's close-time in milliseconds, not
+a batch seq, so `heldBars = batch.seq - entrySeq` was hugely negative
+(~−1.8e12). The decision seq is now captured at buy emission (`pendingSeq`) and
+latched on the fill; hold duration counts decision seqs, and the time stop fires
+after 45 bars as intended. No parameter changed.
+
 **Risk exits (apply to both legs).** Stop loss −80 bps from the fill price; time
 stop after 45 bars held; trend-flip exit (EMA-8 < EMA-21) while underwater. After
 any filled exit, a 3-bar cooldown blocks immediate re-entry into the same dip.

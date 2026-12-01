@@ -51,6 +51,7 @@ let entrySeq = -1; // seq of the batch on which the buy was decided
 // only applies to dip entries. Set when a buy is emitted, latched on its fill,
 // cleared when a sell fill empties the position.
 let pendingLeg: 'dip' | 'breakout' | '' = ''; // leg of the buy order awaiting fill
+let pendingSeq = -1; // seq of the batch on which the pending buy was decided
 let entryLeg: 'dip' | 'breakout' | '' = ''; // leg that opened the current position
 let cooldownUntil = -1; // first seq on which a new entry is allowed again
 
@@ -109,7 +110,11 @@ await runBars({
       if (f.symbol !== SYMBOL || f.status !== 'filled') continue;
       if (f.side === 'buy') {
         entryPrice = toUsd(f.price);
-        entrySeq = f.decided_bar;
+        // NOTE: f.decided_bar is the decision bar's close-time in milliseconds,
+        // NOT a batch seq — using it made heldBars hugely negative, so the
+        // 45-bar time stop could never fire. The decision seq is captured at
+        // buy emission in pendingSeq instead; f.fill_bar is a ms timestamp too.
+        entrySeq = pendingSeq;
         entryLeg = pendingLeg;
       } else if (f.side === 'sell') {
         const stillHeld = state.positions.get(SYMBOL)?.qty ?? 0n;
@@ -170,6 +175,7 @@ await runBars({
     // breakout buy rides the trend and must not be cut by the reversion exit.
     // (Both legs firing at once is a dip buy: it was bought >=25 bps below SMA-20.)
     pendingLeg = dipEntry ? 'dip' : 'breakout';
+    pendingSeq = batch.seq; // decision seq of this buy, latched on its fill
 
     const notional = (state.cash * BigInt(SIZE_PCT)) / 100n;
     if (notional < MIN_NOTIONAL) return [];
